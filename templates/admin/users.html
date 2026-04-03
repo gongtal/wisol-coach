@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}회원 관리 - 위쏠 경영인코치{% endblock %}
+{% block content %}
+<h4 class="mb-4"><i class="bi bi-people me-2"></i>회원 관리</h4>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>이름</th>
+                        <th>아이디</th>
+                        <th>이메일</th>
+                        <th>역할</th>
+                        <th>상태</th>
+                        <th>게시글</th>
+                        <th>가입일</th>
+                        <th>관리</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for user in users %}
+                    <tr>
+                        <td><strong>{{ user.name }}</strong></td>
+                        <td>{{ user.username }}</td>
+                        <td>{{ user.email or '-' }}</td>
+                        <td>
+                            {% if user.role == 'admin' %}
+                            <span class="badge bg-warning text-dark">관리자</span>
+                            {% else %}
+                            <span class="badge bg-primary">수강생</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if user.approved %}
+                            <span class="badge bg-success">승인</span>
+                            {% else %}
+                            <span class="badge bg-secondary">대기</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ user.post_count }}</td>
+                        <td>{{ user.created_at[:10] }}</td>
+                        <td>
+                            {% if not user.approved and user.role != 'admin' %}
+                            <form method="POST" action="{{ url_for('approve_user', user_id=user.id) }}" class="d-inline">
+                                <button class="btn btn-sm btn-success"><i class="bi bi-check-lg"></i></button>
+                            </form>
+                            {% endif %}
+                            {% if user.role != 'admin' %}
+                            <form method="POST" action="{{ url_for('delete_user', user_id=user.id) }}" class="d-inline"
+                                  onsubmit="return confirm('정말 삭제하시겠습니까? 해당 회원의 모든 게시글과 댓글이 삭제됩니다.')">
+                                <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

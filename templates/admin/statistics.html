@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block title %}통계 - 위쏠 경영인코치{% endblock %}
+{% block content %}
+<h4 class="mb-4"><i class="bi bi-bar-chart me-2"></i>과제 달성 통계</h4>
+
+<!-- 월 선택 -->
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="GET" class="row g-3 align-items-end">
+            <div class="col-auto">
+                <label class="form-label">년도</label>
+                <select name="year" class="form-select">
+                    {% for y in range(2024, 2028) %}
+                    <option value="{{ y }}" {{ 'selected' if y == year }}>{{ y }}년</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <label class="form-label">월</label>
+                <select name="month" class="form-select">
+                    {% for m in range(1, 13) %}
+                    <option value="{{ m }}" {{ 'selected' if m == month }}>{{ m }}월</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-primary"><i class="bi bi-search me-1"></i>조회</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 수강생별 월간 통계 -->
+<div class="card mb-4">
+    <div class="card-header bg-white">
+        <h5 class="mb-0">{{ year }}년 {{ month }}월 수강생별 과제 현황</h5>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>수강생</th>
+                        <th>아이디</th>
+                        <th class="text-center">전체</th>
+                        <th class="text-center">녹음</th>
+                        <th class="text-center">서류</th>
+                        <th>달성도</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for stat in monthly_stats %}
+                    <tr>
+                        <td>{{ loop.index }}</td>
+                        <td><strong>{{ stat.name }}</strong></td>
+                        <td>{{ stat.username }}</td>
+                        <td class="text-center">
+                            <span class="badge bg-primary rounded-pill">{{ stat.post_count }}</span>
+                        </td>
+                        <td class="text-center">
+                            <span class="badge badge-recording rounded-pill">{{ stat.recording_count or 0 }}</span>
+                        </td>
+                        <td class="text-center">
+                            <span class="badge badge-document rounded-pill">{{ stat.document_count or 0 }}</span>
+                        </td>
+                        <td style="width: 200px;">
+                            {% set pct = [stat.post_count * 10, 100] | min %}
+                            <div class="progress" style="height: 20px;">
+                                <div class="progress-bar {{ 'bg-success' if pct >= 70 else ('bg-warning' if pct >= 40 else 'bg-danger') }}"
+                                     style="width: {{ pct }}%">
+                                    {{ stat.post_count }}건
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    {% if not monthly_stats %}
+                    <tr>
+                        <td colspan="7" class="text-center py-4 text-muted">해당 월에 승인된 수강생이 없습니다.</td>
+                    </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- 월별 추이 -->
+<div class="card">
+    <div class="card-header bg-white">
+        <h5 class="mb-0">월별 게시글 추이</h5>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>월</th>
+                        <th>게시글 수</th>
+                        <th>그래프</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% set max_count = monthly_trend | map(attribute='count') | max if monthly_trend else 1 %}
+                    {% for trend in monthly_trend %}
+                    <tr>
+                        <td>{{ trend.month }}</td>
+                        <td><strong>{{ trend.count }}</strong></td>
+                        <td style="width: 60%;">
+                            <div class="progress" style="height: 24px;">
+                                <div class="progress-bar bg-primary"
+                                     style="width: {{ (trend.count / max_count * 100) if max_count else 0 }}%">
+                                    {{ trend.count }}
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    {% if not monthly_trend %}
+                    <tr>
+                        <td colspan="3" class="text-center py-4 text-muted">데이터가 없습니다.</td>
+                    </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

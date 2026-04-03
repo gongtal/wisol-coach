@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}회원가입 - 위쏠 경영인코치{% endblock %}
+{% block content %}
+<div class="login-container">
+    <div class="card">
+        <div class="login-logo">
+            <i class="bi bi-person-plus-fill"></i>
+            <h4>회원가입</h4>
+            <p class="text-muted small">관리자 승인 후 이용 가능합니다</p>
+        </div>
+        <form method="POST">
+            <div class="mb-3">
+                <label class="form-label">아이디 <span class="text-danger">*</span></label>
+                <input type="text" name="username" class="form-control" required placeholder="영문, 숫자 조합">
+            </div>
+            <div class="mb-3">
+                <label class="form-label">이름 <span class="text-danger">*</span></label>
+                <input type="text" name="name" class="form-control" required placeholder="실명을 입력하세요">
+            </div>
+            <div class="mb-3">
+                <label class="form-label">이메일</label>
+                <input type="email" name="email" class="form-control" placeholder="선택사항">
+            </div>
+            <div class="mb-3">
+                <label class="form-label">비밀번호 <span class="text-danger">*</span></label>
+                <input type="password" name="password" class="form-control" required minlength="4">
+            </div>
+            <div class="mb-3">
+                <label class="form-label">비밀번호 확인 <span class="text-danger">*</span></label>
+                <input type="password" name="password2" class="form-control" required minlength="4">
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg w-100 mb-3">회원가입</button>
+            <div class="text-center">
+                <a href="{{ url_for('login') }}" class="text-decoration-none">로그인으로 돌아가기</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
