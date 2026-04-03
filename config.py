@@ -21,7 +21,7 @@ class Config:
     S3_PUBLIC_URL = os.getenv("S3_PUBLIC_URL", "")
 
     ALLOWED_EXTENSIONS = {
-        "audio": {"mp3", "wav", "m4a", "ogg", "aac", "wma"},
+        "recording": {"mp3", "wav", "m4a", "ogg", "aac", "wma"},
         "document": {"pdf", "doc", "docx", "hwp", "hwpx", "xlsx", "xls", "ppt", "pptx", "txt"},
         "image": {"jpg", "jpeg", "png", "gif", "webp"},
     }

@@ -18,27 +18,18 @@
                                   placeholder="내용을 입력하세요 (선택사항)"></textarea>
                     </div>
                     <div class="mb-4">
-                        <label class="form-label fw-semibold">파일 첨부</label>
+                        <label class="form-label fw-semibold">파일 첨부 (여러 개 선택 가능)</label>
                         <div class="upload-area" id="uploadArea">
                             <i class="bi bi-cloud-arrow-up" style="font-size: 2.5rem; color: #6c757d;"></i>
                             <p class="mt-2 mb-1">파일을 드래그하거나 클릭하여 업로드</p>
                             <p class="small text-muted">
                                 녹음파일 (mp3, wav, m4a 등) / 서류 (pdf, hwp, docx 등) / 이미지<br>
-                                최대 500MB
+                                여러 파일을 한번에 선택할 수 있습니다 (최대 500MB)
                             </p>
-                            <input type="file" name="file" id="fileInput" class="d-none"
+                            <input type="file" name="files" id="fileInput" class="d-none" multiple
                                    accept=".mp3,.wav,.m4a,.ogg,.aac,.wma,.pdf,.doc,.docx,.hwp,.hwpx,.xlsx,.xls,.ppt,.pptx,.txt,.jpg,.jpeg,.png,.gif,.webp">
                         </div>
-                        <div id="fileInfo" class="mt-2 d-none">
-                            <div class="d-flex align-items-center p-2 bg-light rounded">
-                                <i class="bi bi-file-earmark me-2"></i>
-                                <span id="fileName" class="flex-grow-1"></span>
-                                <span id="fileSize" class="text-muted small me-2"></span>
-                                <button type="button" class="btn btn-sm btn-outline-danger" id="removeFile">
-                                    <i class="bi bi-x"></i>
-                                </button>
-                            </div>
-                        </div>
+                        <div id="fileList" class="mt-2"></div>
                         <div class="upload-progress" id="uploadProgress">
                             <div class="progress" style="height: 8px;">
                                 <div class="progress-bar progress-bar-striped progress-bar-animated"
@@ -48,9 +39,7 @@
                         </div>
                     </div>
                     <!-- presigned upload 결과 저장 -->
-                    <input type="hidden" name="uploaded_url" id="uploadedUrl">
-                    <input type="hidden" name="uploaded_name" id="uploadedName">
-                    <input type="hidden" name="uploaded_size" id="uploadedSize">
+                    <div id="uploadedFields"></div>
 
                     <div class="d-flex gap-2">
                         <button type="submit" class="btn btn-primary px-4" id="submitBtn">

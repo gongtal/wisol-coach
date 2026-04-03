@@ -157,14 +157,18 @@ def my_posts():
     if current_user.is_admin:
         posts = db.execute("""
             SELECT p.*, u.name as author_name,
-                   (SELECT COUNT(*) FROM comments WHERE post_id = p.id) as comment_count
+                   (SELECT COUNT(*) FROM comments WHERE post_id = p.id) as comment_count,
+                   (SELECT COUNT(*) FROM post_files WHERE post_id = p.id) as file_count,
+                   (SELECT GROUP_CONCAT(DISTINCT file_type) FROM post_files WHERE post_id = p.id) as file_types
             FROM posts p JOIN users u ON p.user_id = u.id
             ORDER BY p.created_at DESC
         """).fetchall()
     else:
         posts = db.execute("""
             SELECT p.*, u.name as author_name,
-                   (SELECT COUNT(*) FROM comments WHERE post_id = p.id) as comment_count
+                   (SELECT COUNT(*) FROM comments WHERE post_id = p.id) as comment_count,
+                   (SELECT COUNT(*) FROM post_files WHERE post_id = p.id) as file_count,
+                   (SELECT GROUP_CONCAT(DISTINCT file_type) FROM post_files WHERE post_id = p.id) as file_types
             FROM posts p JOIN users u ON p.user_id = u.id
             WHERE p.user_id = ?
             ORDER BY p.created_at DESC
@@ -183,7 +187,9 @@ def all_posts():
     total = db.execute("SELECT COUNT(*) FROM posts").fetchone()[0]
     posts = db.execute("""
         SELECT p.*, u.name as author_name,
-               (SELECT COUNT(*) FROM comments WHERE post_id = p.id) as comment_count
+               (SELECT COUNT(*) FROM comments WHERE post_id = p.id) as comment_count,
+               (SELECT COUNT(*) FROM post_files WHERE post_id = p.id) as file_count,
+               (SELECT GROUP_CONCAT(DISTINCT file_type) FROM post_files WHERE post_id = p.id) as file_types
         FROM posts p JOIN users u ON p.user_id = u.id
         ORDER BY p.created_at DESC
         LIMIT ? OFFSET ?
@@ -206,30 +212,34 @@ def create_post():
             flash("제목을 입력해주세요.", "error")
             return render_template("posts/create.html")
 
-        file_url = None
-        file_name = None
-        file_size = 0
-        file_type = None
-
-        # presigned URL로 업로드된 경우
-        if request.form.get("uploaded_url"):
-            file_url = request.form.get("uploaded_url")
-            file_name = request.form.get("uploaded_name", "")
-            file_size = int(request.form.get("uploaded_size", 0))
-            file_type = get_file_type(file_name)
-        # 일반 파일 업로드
-        elif "file" in request.files:
-            file = request.files["file"]
-            if file and file.filename and allowed_file(file.filename):
-                file_name = file.filename
-                file_type = get_file_type(file_name)
-                file_url, file_size = save_file(file, file_name)
-
         db = get_db()
-        db.execute(
-            "INSERT INTO posts (user_id, title, content, file_type, file_name, file_url, file_size) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (current_user.id, title, content, file_type, file_name, file_url, file_size),
+        cursor = db.execute(
+            "INSERT INTO posts (user_id, title, content) VALUES (?, ?, ?)",
+            (current_user.id, title, content),
         )
+        post_id = cursor.lastrowid
+
+        # presigned URL로 업로드된 파일들
+        uploaded_urls = request.form.getlist("uploaded_urls[]")
+        uploaded_names = request.form.getlist("uploaded_names[]")
+        uploaded_sizes = request.form.getlist("uploaded_sizes[]")
+        for i in range(len(uploaded_urls)):
+            if uploaded_urls[i]:
+                db.execute(
+                    "INSERT INTO post_files (post_id, file_type, file_name, file_url, file_size) VALUES (?, ?, ?, ?, ?)",
+                    (post_id, get_file_type(uploaded_names[i]), uploaded_names[i], uploaded_urls[i], int(uploaded_sizes[i] or 0)),
+                )
+
+        # 일반 파일 업로드 (다중)
+        files = request.files.getlist("files")
+        for file in files:
+            if file and file.filename and allowed_file(file.filename):
+                file_url, file_size = save_file(file, file.filename)
+                db.execute(
+                    "INSERT INTO post_files (post_id, file_type, file_name, file_url, file_size) VALUES (?, ?, ?, ?, ?)",
+                    (post_id, get_file_type(file.filename), file.filename, file_url, file_size),
+                )
+
         db.commit()
         db.close()
         flash("게시글이 등록되었습니다.", "success")
@@ -254,6 +264,9 @@ def view_post(post_id):
         db.close()
         flash("접근 권한이 없습니다.", "error")
         return redirect(url_for("my_posts"))
+    files = db.execute(
+        "SELECT * FROM post_files WHERE post_id = ? ORDER BY id", (post_id,)
+    ).fetchall()
     comments = db.execute("""
         SELECT c.*, u.name as author_name, u.role as author_role
         FROM comments c JOIN users u ON c.user_id = u.id
@@ -261,7 +274,7 @@ def view_post(post_id):
         ORDER BY c.created_at ASC
     """, (post_id,)).fetchall()
     db.close()
-    return render_template("posts/detail.html", post=post, comments=comments)
+    return render_template("posts/detail.html", post=post, files=files, comments=comments)
 
 
 @app.route("/posts/<int:post_id>/comment", methods=["POST"])
@@ -303,8 +316,10 @@ def delete_post(post_id):
         db.close()
         flash("삭제 권한이 없습니다.", "error")
         return redirect(url_for("my_posts"))
-    if post["file_url"]:
-        delete_file(post["file_url"])
+    post_files = db.execute("SELECT file_url FROM post_files WHERE post_id = ?", (post_id,)).fetchall()
+    for pf in post_files:
+        delete_file(pf["file_url"])
+    db.execute("DELETE FROM post_files WHERE post_id = ?", (post_id,))
     db.execute("DELETE FROM comments WHERE post_id = ?", (post_id,))
     db.execute("DELETE FROM posts WHERE id = ?", (post_id,))
     db.commit()
@@ -405,10 +420,14 @@ def delete_user(user_id):
         return redirect(url_for("admin_users"))
     db = get_db()
     # 사용자의 게시글 파일 삭제
-    posts = db.execute("SELECT file_url FROM posts WHERE user_id = ?", (user_id,)).fetchall()
-    for p in posts:
-        if p["file_url"]:
-            delete_file(p["file_url"])
+    post_files = db.execute("""
+        SELECT pf.file_url FROM post_files pf
+        JOIN posts p ON pf.post_id = p.id
+        WHERE p.user_id = ?
+    """, (user_id,)).fetchall()
+    for pf in post_files:
+        delete_file(pf["file_url"])
+    db.execute("DELETE FROM post_files WHERE post_id IN (SELECT id FROM posts WHERE user_id = ?)", (user_id,))
     db.execute("DELETE FROM comments WHERE user_id = ?", (user_id,))
     db.execute("DELETE FROM comments WHERE post_id IN (SELECT id FROM posts WHERE user_id = ?)", (user_id,))
     db.execute("DELETE FROM posts WHERE user_id = ?", (user_id,))
@@ -433,16 +452,20 @@ def admin_statistics():
     # 월별 수강생별 게시글 수
     monthly_stats = db.execute("""
         SELECT u.id, u.name, u.username,
-               COUNT(p.id) as post_count,
-               SUM(CASE WHEN p.file_type = 'recording' THEN 1 ELSE 0 END) as recording_count,
-               SUM(CASE WHEN p.file_type = 'document' THEN 1 ELSE 0 END) as document_count
+               COUNT(DISTINCT p.id) as post_count,
+               (SELECT COUNT(*) FROM post_files pf JOIN posts p2 ON pf.post_id = p2.id
+                WHERE p2.user_id = u.id AND pf.file_type = 'recording'
+                AND strftime('%Y-%m', p2.created_at) = ?) as recording_count,
+               (SELECT COUNT(*) FROM post_files pf JOIN posts p2 ON pf.post_id = p2.id
+                WHERE p2.user_id = u.id AND pf.file_type = 'document'
+                AND strftime('%Y-%m', p2.created_at) = ?) as document_count
         FROM users u
         LEFT JOIN posts p ON u.id = p.user_id
             AND strftime('%Y-%m', p.created_at) = ?
         WHERE u.role = 'student' AND u.approved = 1
         GROUP BY u.id
         ORDER BY post_count DESC
-    """, (month_str,)).fetchall()
+    """, (month_str, month_str, month_str)).fetchall()
 
     # 전체 월별 추이
     monthly_trend = db.execute("""
