@@ -1,7 +1,10 @@
 {% extends "base.html" %}
 {% block title %}회원 관리 - 위쏠 경영인코치{% endblock %}
 {% block content %}
-<h4 class="mb-4"><i class="bi bi-people me-2"></i>회원 관리</h4>
+<div class="page-header">
+    <h4>회원 관리</h4>
+    <div class="subtitle">수강생별 게시글, 피드백, 답변 현황을 확인하세요</div>
+</div>
 
 <div class="card">
     <div class="card-body p-0">
@@ -11,46 +14,66 @@
                     <tr>
                         <th>이름</th>
                         <th>아이디</th>
-                        <th>이메일</th>
                         <th>역할</th>
                         <th>상태</th>
-                        <th>게시글</th>
+                        <th class="text-center">게시글</th>
+                        <th class="text-center">피드백</th>
+                        <th class="text-center">답변현황</th>
                         <th>가입일</th>
-                        <th>관리</th>
+                        <th style="width: 100px;">관리</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for user in users %}
                     <tr>
                         <td><strong>{{ user.name }}</strong></td>
-                        <td>{{ user.username }}</td>
-                        <td>{{ user.email or '-' }}</td>
+                        <td style="color: var(--gray-500);">{{ user.username }}</td>
                         <td>
                             {% if user.role == 'admin' %}
-                            <span class="badge bg-warning text-dark">관리자</span>
+                            <span class="badge" style="background: var(--purple-100); color: var(--purple-700);">관리자</span>
                             {% else %}
-                            <span class="badge bg-primary">수강생</span>
+                            <span class="badge" style="background: var(--gray-100); color: var(--gray-600);">수강생</span>
                             {% endif %}
                         </td>
                         <td>
                             {% if user.approved %}
-                            <span class="badge bg-success">승인</span>
+                            <span class="feedback-dot green"></span> <span style="font-size: 0.85rem; color: var(--green-500);">승인</span>
                             {% else %}
-                            <span class="badge bg-secondary">대기</span>
+                            <span class="feedback-dot amber"></span> <span style="font-size: 0.85rem; color: var(--amber-500);">대기</span>
                             {% endif %}
                         </td>
-                        <td>{{ user.post_count }}</td>
-                        <td>{{ user.created_at[:10] }}</td>
+                        <td class="text-center">
+                            <span class="fw-bold" style="color: var(--purple-600);">{{ user.post_count }}</span>
+                        </td>
+                        <td class="text-center">
+                            <span class="fw-bold" style="color: var(--gray-600);">{{ user.feedback_count }}</span>
+                        </td>
+                        <td class="text-center">
+                            {% if user.role == 'student' and user.post_count > 0 %}
+                            <span class="fw-bold" style="color: var(--green-500);">{{ user.replied_post_count }}</span>
+                            <span style="color: var(--gray-400); font-size: 0.8rem;">/ {{ user.post_count }}</span>
+                            {% if user.replied_post_count < user.post_count %}
+                            <span class="badge-status badge-pending ms-1">{{ user.post_count - user.replied_post_count }}건 미답변</span>
+                            {% else %}
+                            <span class="badge-status badge-replied ms-1">완료</span>
+                            {% endif %}
+                            {% elif user.role == 'admin' %}
+                            <span style="color: var(--gray-400);">-</span>
+                            {% else %}
+                            <span style="color: var(--gray-400);">-</span>
+                            {% endif %}
+                        </td>
+                        <td style="color: var(--gray-400); font-size: 0.85rem;">{{ user.created_at[:10] }}</td>
                         <td>
                             {% if not user.approved and user.role != 'admin' %}
                             <form method="POST" action="{{ url_for('approve_user', user_id=user.id) }}" class="d-inline">
-                                <button class="btn btn-sm btn-success"><i class="bi bi-check-lg"></i></button>
+                                <button class="btn btn-sm btn-primary"><i class="bi bi-check2"></i></button>
                             </form>
                             {% endif %}
                             {% if user.role != 'admin' %}
                             <form method="POST" action="{{ url_for('delete_user', user_id=user.id) }}" class="d-inline"
-                                  onsubmit="return confirm('정말 삭제하시겠습니까? 해당 회원의 모든 게시글과 댓글이 삭제됩니다.')">
-                                <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                                  onsubmit="return confirm('정말 삭제하시겠습니까? 해당 회원의 모든 데이터가 삭제됩니다.')">
+                                <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-trash3"></i></button>
                             </form>
                             {% endif %}
                         </td>

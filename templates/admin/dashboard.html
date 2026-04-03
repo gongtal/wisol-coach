@@ -1,32 +1,39 @@
 {% extends "base.html" %}
 {% block title %}관리자 대시보드 - 위쏠 경영인코치{% endblock %}
 {% block content %}
-<h4 class="mb-4"><i class="bi bi-speedometer2 me-2"></i>관리자 대시보드</h4>
+<div class="page-header">
+    <h4>대시보드</h4>
+    <div class="subtitle">전체 현황을 한눈에 확인하세요</div>
+</div>
 
 <!-- 통계 카드 -->
 <div class="row g-3 mb-4">
-    <div class="col-6 col-md-3">
+    <div class="col-6 col-lg-3">
         <div class="card stat-card">
+            <div class="stat-icon purple"><i class="bi bi-people-fill"></i></div>
             <div class="stat-number">{{ stats.total_users }}</div>
             <div class="stat-label">전체 수강생</div>
         </div>
     </div>
-    <div class="col-6 col-md-3">
+    <div class="col-6 col-lg-3">
         <div class="card stat-card">
-            <div class="stat-number text-warning">{{ stats.pending_users }}</div>
+            <div class="stat-icon amber"><i class="bi bi-person-exclamation"></i></div>
+            <div class="stat-number">{{ stats.pending_users }}</div>
             <div class="stat-label">승인 대기</div>
         </div>
     </div>
-    <div class="col-6 col-md-3">
+    <div class="col-6 col-lg-3">
         <div class="card stat-card">
-            <div class="stat-number text-success">{{ stats.total_posts }}</div>
+            <div class="stat-icon green"><i class="bi bi-file-earmark-check"></i></div>
+            <div class="stat-number">{{ stats.total_posts }}</div>
             <div class="stat-label">전체 게시글</div>
         </div>
     </div>
-    <div class="col-6 col-md-3">
+    <div class="col-6 col-lg-3">
         <div class="card stat-card">
-            <div class="stat-number text-info">{{ stats.total_comments }}</div>
-            <div class="stat-label">전체 댓글</div>
+            <div class="stat-icon red"><i class="bi bi-chat-left-dots"></i></div>
+            <div class="stat-number">{{ stats.unanswered_posts }}</div>
+            <div class="stat-label">미답변 게시글</div>
         </div>
     </div>
 </div>
@@ -34,35 +41,30 @@
 <!-- 승인 대기 회원 -->
 {% if pending_users %}
 <div class="card mb-4">
-    <div class="card-header bg-warning bg-opacity-10">
-        <h5 class="mb-0"><i class="bi bi-person-check me-2"></i>승인 대기 회원 ({{ pending_users|length }})</h5>
+    <div class="card-header" style="background: #fef3c7; border-bottom-color: #fde68a;">
+        <i class="bi bi-exclamation-triangle me-2" style="color: var(--amber-500);"></i>
+        <strong>승인 대기 회원 ({{ pending_users|length }})</strong>
     </div>
     <div class="card-body p-0">
         <div class="table-responsive">
             <table class="table table-hover mb-0">
                 <thead>
-                    <tr>
-                        <th>이름</th>
-                        <th>아이디</th>
-                        <th>이메일</th>
-                        <th>가입일</th>
-                        <th>관리</th>
-                    </tr>
+                    <tr><th>이름</th><th>아이디</th><th>이메일</th><th>가입일</th><th style="width:160px">관리</th></tr>
                 </thead>
                 <tbody>
                     {% for user in pending_users %}
                     <tr>
                         <td><strong>{{ user.name }}</strong></td>
-                        <td>{{ user.username }}</td>
-                        <td>{{ user.email or '-' }}</td>
+                        <td style="color: var(--gray-500);">{{ user.username }}</td>
+                        <td style="color: var(--gray-500);">{{ user.email or '-' }}</td>
                         <td>{{ user.created_at[:10] }}</td>
                         <td>
                             <form method="POST" action="{{ url_for('approve_user', user_id=user.id) }}" class="d-inline">
-                                <button class="btn btn-sm btn-success"><i class="bi bi-check-lg"></i> 승인</button>
+                                <button class="btn btn-sm btn-primary"><i class="bi bi-check2"></i> 승인</button>
                             </form>
                             <form method="POST" action="{{ url_for('reject_user', user_id=user.id) }}" class="d-inline"
                                   onsubmit="return confirm('정말 거절하시겠습니까?')">
-                                <button class="btn btn-sm btn-outline-danger"><i class="bi bi-x-lg"></i> 거절</button>
+                                <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-x-lg"></i></button>
                             </form>
                         </td>
                     </tr>
@@ -76,9 +78,9 @@
 
 <!-- 최근 게시글 -->
 <div class="card">
-    <div class="card-header bg-white">
+    <div class="card-header">
         <div class="d-flex justify-content-between align-items-center">
-            <h5 class="mb-0"><i class="bi bi-clock-history me-2"></i>최근 게시글</h5>
+            <span class="fw-bold">최근 게시글</span>
             <a href="{{ url_for('all_posts') }}" class="btn btn-sm btn-outline-primary">전체 보기</a>
         </div>
     </div>
@@ -87,41 +89,32 @@
         <div class="table-responsive">
             <table class="table table-hover mb-0">
                 <thead>
-                    <tr>
-                        <th>제목</th>
-                        <th>작성자</th>
-                        <th>유형</th>
-                        <th>작성일</th>
-                    </tr>
+                    <tr><th>제목</th><th>작성자</th><th>상태</th><th>작성일</th></tr>
                 </thead>
                 <tbody>
                     {% for post in recent_posts %}
                     <tr>
                         <td>
-                            <a href="{{ url_for('view_post', post_id=post.id) }}" class="text-decoration-none">
+                            <a href="{{ url_for('view_post', post_id=post.id) }}" class="text-decoration-none fw-semibold" style="color: var(--gray-800);">
                                 {{ post.title }}
                             </a>
                         </td>
-                        <td>{{ post.author_name }}</td>
+                        <td style="color: var(--gray-500);">{{ post.author_name }}</td>
                         <td>
-                            {% if post.file_type == 'recording' %}
-                            <span class="badge badge-recording file-badge">녹음</span>
-                            {% elif post.file_type == 'document' %}
-                            <span class="badge badge-document file-badge">서류</span>
-                            {% elif post.file_type == 'image' %}
-                            <span class="badge badge-image file-badge">이미지</span>
+                            {% if post.admin_reply_count > 0 %}
+                            <span class="badge-status badge-replied">답변완료</span>
                             {% else %}
-                            <span class="badge bg-secondary file-badge">텍스트</span>
+                            <span class="badge-status badge-pending">미답변</span>
                             {% endif %}
                         </td>
-                        <td>{{ post.created_at[:10] }}</td>
+                        <td style="color: var(--gray-400); font-size: 0.85rem;">{{ post.created_at[:10] }}</td>
                     </tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
         {% else %}
-        <div class="p-4 text-center text-muted">아직 게시글이 없습니다.</div>
+        <div class="p-4 text-center" style="color: var(--gray-400);">아직 게시글이 없습니다.</div>
         {% endif %}
     </div>
 </div>

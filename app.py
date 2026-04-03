@@ -159,7 +159,9 @@ def my_posts():
             SELECT p.*, u.name as author_name,
                    (SELECT COUNT(*) FROM comments WHERE post_id = p.id) as comment_count,
                    (SELECT COUNT(*) FROM post_files WHERE post_id = p.id) as file_count,
-                   (SELECT GROUP_CONCAT(DISTINCT file_type) FROM post_files WHERE post_id = p.id) as file_types
+                   (SELECT GROUP_CONCAT(DISTINCT file_type) FROM post_files WHERE post_id = p.id) as file_types,
+                   (SELECT COUNT(*) FROM comments c2 JOIN users u2 ON c2.user_id = u2.id
+                    WHERE c2.post_id = p.id AND u2.role = 'admin') as admin_reply_count
             FROM posts p JOIN users u ON p.user_id = u.id
             ORDER BY p.created_at DESC
         """).fetchall()
@@ -168,7 +170,9 @@ def my_posts():
             SELECT p.*, u.name as author_name,
                    (SELECT COUNT(*) FROM comments WHERE post_id = p.id) as comment_count,
                    (SELECT COUNT(*) FROM post_files WHERE post_id = p.id) as file_count,
-                   (SELECT GROUP_CONCAT(DISTINCT file_type) FROM post_files WHERE post_id = p.id) as file_types
+                   (SELECT GROUP_CONCAT(DISTINCT file_type) FROM post_files WHERE post_id = p.id) as file_types,
+                   (SELECT COUNT(*) FROM comments c2 JOIN users u2 ON c2.user_id = u2.id
+                    WHERE c2.post_id = p.id AND u2.role = 'admin') as admin_reply_count
             FROM posts p JOIN users u ON p.user_id = u.id
             WHERE p.user_id = ?
             ORDER BY p.created_at DESC
@@ -189,7 +193,9 @@ def all_posts():
         SELECT p.*, u.name as author_name,
                (SELECT COUNT(*) FROM comments WHERE post_id = p.id) as comment_count,
                (SELECT COUNT(*) FROM post_files WHERE post_id = p.id) as file_count,
-               (SELECT GROUP_CONCAT(DISTINCT file_type) FROM post_files WHERE post_id = p.id) as file_types
+               (SELECT GROUP_CONCAT(DISTINCT file_type) FROM post_files WHERE post_id = p.id) as file_types,
+               (SELECT COUNT(*) FROM comments c2 JOIN users u2 ON c2.user_id = u2.id
+                WHERE c2.post_id = p.id AND u2.role = 'admin') as admin_reply_count
         FROM posts p JOIN users u ON p.user_id = u.id
         ORDER BY p.created_at DESC
         LIMIT ? OFFSET ?
@@ -350,14 +356,24 @@ def admin_dashboard():
     if not current_user.is_admin:
         return redirect(url_for("my_posts"))
     db = get_db()
+    unanswered = db.execute("""
+        SELECT COUNT(*) FROM posts p
+        WHERE NOT EXISTS (
+            SELECT 1 FROM comments c JOIN users u ON c.user_id = u.id
+            WHERE c.post_id = p.id AND u.role = 'admin'
+        )
+    """).fetchone()[0]
     stats = {
         "total_users": db.execute("SELECT COUNT(*) FROM users WHERE role = 'student'").fetchone()[0],
         "pending_users": db.execute("SELECT COUNT(*) FROM users WHERE approved = 0 AND role = 'student'").fetchone()[0],
         "total_posts": db.execute("SELECT COUNT(*) FROM posts").fetchone()[0],
         "total_comments": db.execute("SELECT COUNT(*) FROM comments").fetchone()[0],
+        "unanswered_posts": unanswered,
     }
     recent_posts = db.execute("""
-        SELECT p.*, u.name as author_name
+        SELECT p.*, u.name as author_name,
+               (SELECT COUNT(*) FROM comments c2 JOIN users u2 ON c2.user_id = u2.id
+                WHERE c2.post_id = p.id AND u2.role = 'admin') as admin_reply_count
         FROM posts p JOIN users u ON p.user_id = u.id
         ORDER BY p.created_at DESC LIMIT 10
     """).fetchall()
@@ -376,7 +392,11 @@ def admin_users():
     db = get_db()
     users = db.execute("""
         SELECT u.*,
-               (SELECT COUNT(*) FROM posts WHERE user_id = u.id) as post_count
+               (SELECT COUNT(*) FROM posts WHERE user_id = u.id) as post_count,
+               (SELECT COUNT(*) FROM comments WHERE user_id = u.id) as feedback_count,
+               (SELECT COUNT(*) FROM posts p WHERE p.user_id = u.id
+                AND EXISTS (SELECT 1 FROM comments c JOIN users u2 ON c.user_id = u2.id
+                            WHERE c.post_id = p.id AND u2.role = 'admin')) as replied_post_count
         FROM users u
         ORDER BY u.created_at DESC
     """).fetchall()
@@ -458,14 +478,20 @@ def admin_statistics():
                 AND strftime('%Y-%m', p2.created_at) = ?) as recording_count,
                (SELECT COUNT(*) FROM post_files pf JOIN posts p2 ON pf.post_id = p2.id
                 WHERE p2.user_id = u.id AND pf.file_type = 'document'
-                AND strftime('%Y-%m', p2.created_at) = ?) as document_count
+                AND strftime('%Y-%m', p2.created_at) = ?) as document_count,
+               (SELECT COUNT(*) FROM comments c WHERE c.user_id = u.id
+                AND strftime('%Y-%m', c.created_at) = ?) as feedback_count,
+               (SELECT COUNT(*) FROM posts p3 WHERE p3.user_id = u.id
+                AND strftime('%Y-%m', p3.created_at) = ?
+                AND EXISTS (SELECT 1 FROM comments c2 JOIN users u2 ON c2.user_id = u2.id
+                            WHERE c2.post_id = p3.id AND u2.role = 'admin')) as replied_count
         FROM users u
         LEFT JOIN posts p ON u.id = p.user_id
             AND strftime('%Y-%m', p.created_at) = ?
         WHERE u.role = 'student' AND u.approved = 1
         GROUP BY u.id
         ORDER BY post_count DESC
-    """, (month_str, month_str, month_str)).fetchall()
+    """, (month_str, month_str, month_str, month_str, month_str)).fetchall()
 
     # 전체 월별 추이
     monthly_trend = db.execute("""
