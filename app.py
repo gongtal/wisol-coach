@@ -41,7 +41,7 @@ class User(UserMixin):
 @login_manager.user_loader
 def load_user(user_id):
     db = get_db()
-    row = db.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    row = db.execute("SELECT * FROM users WHERE id = %s", (user_id,)).fetchone()
     db.close()
     return User(row) if row else None
 
@@ -73,7 +73,21 @@ def format_size(size):
     return f"{size:.1f}TB"
 
 
+def fmt_datetime(val, fmt="%Y-%m-%d %H:%M"):
+    if val is None:
+        return ""
+    if isinstance(val, str):
+        return val[:16]
+    return val.strftime(fmt)
+
+
+def fmt_date(val):
+    return fmt_datetime(val, "%Y-%m-%d")
+
+
 app.jinja_env.filters["format_size"] = format_size
+app.jinja_env.filters["dt"] = fmt_datetime
+app.jinja_env.filters["d"] = fmt_date
 
 
 # ── 인증 ──
@@ -94,7 +108,7 @@ def login():
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
         db = get_db()
-        row = db.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
+        row = db.execute("SELECT * FROM users WHERE username = %s", (username,)).fetchone()
         db.close()
         if row and check_password_hash(row["password_hash"], password):
             if not row["approved"]:
@@ -126,13 +140,13 @@ def register():
             flash("비밀번호는 4자 이상이어야 합니다.", "error")
             return render_template("auth/register.html")
         db = get_db()
-        existing = db.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()
+        existing = db.execute("SELECT id FROM users WHERE username = %s", (username,)).fetchone()
         if existing:
             db.close()
             flash("이미 사용 중인 아이디입니다.", "error")
             return render_template("auth/register.html")
         db.execute(
-            "INSERT INTO users (username, name, email, password_hash) VALUES (?, ?, ?, ?)",
+            "INSERT INTO users (username, name, email, password_hash) VALUES (%s, %s, %s, %s)",
             (username, name, email, generate_password_hash(password)),
         )
         db.commit()
@@ -159,7 +173,7 @@ def my_posts():
             SELECT p.*, u.name as author_name,
                    (SELECT COUNT(*) FROM comments WHERE post_id = p.id) as comment_count,
                    (SELECT COUNT(*) FROM post_files WHERE post_id = p.id) as file_count,
-                   (SELECT GROUP_CONCAT(DISTINCT file_type) FROM post_files WHERE post_id = p.id) as file_types,
+                   (SELECT string_agg(DISTINCT file_type, ',') FROM post_files WHERE post_id = p.id) as file_types,
                    (SELECT COUNT(*) FROM comments c2 JOIN users u2 ON c2.user_id = u2.id
                     WHERE c2.post_id = p.id AND u2.role = 'admin') as admin_reply_count
             FROM posts p JOIN users u ON p.user_id = u.id
@@ -170,11 +184,11 @@ def my_posts():
             SELECT p.*, u.name as author_name,
                    (SELECT COUNT(*) FROM comments WHERE post_id = p.id) as comment_count,
                    (SELECT COUNT(*) FROM post_files WHERE post_id = p.id) as file_count,
-                   (SELECT GROUP_CONCAT(DISTINCT file_type) FROM post_files WHERE post_id = p.id) as file_types,
+                   (SELECT string_agg(DISTINCT file_type, ',') FROM post_files WHERE post_id = p.id) as file_types,
                    (SELECT COUNT(*) FROM comments c2 JOIN users u2 ON c2.user_id = u2.id
                     WHERE c2.post_id = p.id AND u2.role = 'admin') as admin_reply_count
             FROM posts p JOIN users u ON p.user_id = u.id
-            WHERE p.user_id = ?
+            WHERE p.user_id = %s
             ORDER BY p.created_at DESC
         """, (current_user.id,)).fetchall()
     db.close()
@@ -188,17 +202,17 @@ def all_posts():
     page = request.args.get("page", 1, type=int)
     per_page = 20
     offset = (page - 1) * per_page
-    total = db.execute("SELECT COUNT(*) FROM posts").fetchone()[0]
+    total = db.execute("SELECT COUNT(*) as cnt FROM posts").fetchone()["cnt"]
     posts = db.execute("""
         SELECT p.*, u.name as author_name,
                (SELECT COUNT(*) FROM comments WHERE post_id = p.id) as comment_count,
                (SELECT COUNT(*) FROM post_files WHERE post_id = p.id) as file_count,
-               (SELECT GROUP_CONCAT(DISTINCT file_type) FROM post_files WHERE post_id = p.id) as file_types,
+               (SELECT string_agg(DISTINCT file_type, ',') FROM post_files WHERE post_id = p.id) as file_types,
                (SELECT COUNT(*) FROM comments c2 JOIN users u2 ON c2.user_id = u2.id
                 WHERE c2.post_id = p.id AND u2.role = 'admin') as admin_reply_count
         FROM posts p JOIN users u ON p.user_id = u.id
         ORDER BY p.created_at DESC
-        LIMIT ? OFFSET ?
+        LIMIT %s OFFSET %s
     """, (per_page, offset)).fetchall()
     db.close()
     total_pages = (total + per_page - 1) // per_page
@@ -219,11 +233,11 @@ def create_post():
             return render_template("posts/create.html")
 
         db = get_db()
-        cursor = db.execute(
-            "INSERT INTO posts (user_id, title, content) VALUES (?, ?, ?)",
+        row = db.execute(
+            "INSERT INTO posts (user_id, title, content) VALUES (%s, %s, %s) RETURNING id",
             (current_user.id, title, content),
-        )
-        post_id = cursor.lastrowid
+        ).fetchone()
+        post_id = row["id"]
 
         # presigned URL로 업로드된 파일들
         uploaded_urls = request.form.getlist("uploaded_urls[]")
@@ -232,7 +246,7 @@ def create_post():
         for i in range(len(uploaded_urls)):
             if uploaded_urls[i]:
                 db.execute(
-                    "INSERT INTO post_files (post_id, file_type, file_name, file_url, file_size) VALUES (?, ?, ?, ?, ?)",
+                    "INSERT INTO post_files (post_id, file_type, file_name, file_url, file_size) VALUES (%s, %s, %s, %s, %s)",
                     (post_id, get_file_type(uploaded_names[i]), uploaded_names[i], uploaded_urls[i], int(uploaded_sizes[i] or 0)),
                 )
 
@@ -242,7 +256,7 @@ def create_post():
             if file and file.filename and allowed_file(file.filename):
                 file_url, file_size = save_file(file, file.filename)
                 db.execute(
-                    "INSERT INTO post_files (post_id, file_type, file_name, file_url, file_size) VALUES (?, ?, ?, ?, ?)",
+                    "INSERT INTO post_files (post_id, file_type, file_name, file_url, file_size) VALUES (%s, %s, %s, %s, %s)",
                     (post_id, get_file_type(file.filename), file.filename, file_url, file_size),
                 )
 
@@ -260,7 +274,7 @@ def view_post(post_id):
     post = db.execute("""
         SELECT p.*, u.name as author_name, u.username as author_username
         FROM posts p JOIN users u ON p.user_id = u.id
-        WHERE p.id = ?
+        WHERE p.id = %s
     """, (post_id,)).fetchone()
     if not post:
         db.close()
@@ -271,12 +285,12 @@ def view_post(post_id):
         flash("접근 권한이 없습니다.", "error")
         return redirect(url_for("my_posts"))
     files = db.execute(
-        "SELECT * FROM post_files WHERE post_id = ? ORDER BY id", (post_id,)
+        "SELECT * FROM post_files WHERE post_id = %s ORDER BY id", (post_id,)
     ).fetchall()
     comments = db.execute("""
         SELECT c.*, u.name as author_name, u.role as author_role
         FROM comments c JOIN users u ON c.user_id = u.id
-        WHERE c.post_id = ?
+        WHERE c.post_id = %s
         ORDER BY c.created_at ASC
     """, (post_id,)).fetchall()
     db.close()
@@ -291,7 +305,7 @@ def add_comment(post_id):
         flash("댓글 내용을 입력해주세요.", "error")
         return redirect(url_for("view_post", post_id=post_id))
     db = get_db()
-    post = db.execute("SELECT user_id FROM posts WHERE id = ?", (post_id,)).fetchone()
+    post = db.execute("SELECT user_id FROM posts WHERE id = %s", (post_id,)).fetchone()
     if not post:
         db.close()
         flash("게시글을 찾을 수 없습니다.", "error")
@@ -301,7 +315,7 @@ def add_comment(post_id):
         flash("접근 권한이 없습니다.", "error")
         return redirect(url_for("my_posts"))
     db.execute(
-        "INSERT INTO comments (post_id, user_id, content) VALUES (?, ?, ?)",
+        "INSERT INTO comments (post_id, user_id, content) VALUES (%s, %s, %s)",
         (post_id, current_user.id, content),
     )
     db.commit()
@@ -313,7 +327,7 @@ def add_comment(post_id):
 @login_required
 def delete_post(post_id):
     db = get_db()
-    post = db.execute("SELECT * FROM posts WHERE id = ?", (post_id,)).fetchone()
+    post = db.execute("SELECT * FROM posts WHERE id = %s", (post_id,)).fetchone()
     if not post:
         db.close()
         flash("게시글을 찾을 수 없습니다.", "error")
@@ -322,12 +336,12 @@ def delete_post(post_id):
         db.close()
         flash("삭제 권한이 없습니다.", "error")
         return redirect(url_for("my_posts"))
-    post_files = db.execute("SELECT file_url FROM post_files WHERE post_id = ?", (post_id,)).fetchall()
-    for pf in post_files:
+    pf_rows = db.execute("SELECT file_url FROM post_files WHERE post_id = %s", (post_id,)).fetchall()
+    for pf in pf_rows:
         delete_file(pf["file_url"])
-    db.execute("DELETE FROM post_files WHERE post_id = ?", (post_id,))
-    db.execute("DELETE FROM comments WHERE post_id = ?", (post_id,))
-    db.execute("DELETE FROM posts WHERE id = ?", (post_id,))
+    db.execute("DELETE FROM post_files WHERE post_id = %s", (post_id,))
+    db.execute("DELETE FROM comments WHERE post_id = %s", (post_id,))
+    db.execute("DELETE FROM posts WHERE id = %s", (post_id,))
     db.commit()
     db.close()
     flash("게시글이 삭제되었습니다.", "success")
@@ -357,17 +371,17 @@ def admin_dashboard():
         return redirect(url_for("my_posts"))
     db = get_db()
     unanswered = db.execute("""
-        SELECT COUNT(*) FROM posts p
+        SELECT COUNT(*) as cnt FROM posts p
         WHERE NOT EXISTS (
             SELECT 1 FROM comments c JOIN users u ON c.user_id = u.id
             WHERE c.post_id = p.id AND u.role = 'admin'
         )
-    """).fetchone()[0]
+    """).fetchone()["cnt"]
     stats = {
-        "total_users": db.execute("SELECT COUNT(*) FROM users WHERE role = 'student'").fetchone()[0],
-        "pending_users": db.execute("SELECT COUNT(*) FROM users WHERE approved = 0 AND role = 'student'").fetchone()[0],
-        "total_posts": db.execute("SELECT COUNT(*) FROM posts").fetchone()[0],
-        "total_comments": db.execute("SELECT COUNT(*) FROM comments").fetchone()[0],
+        "total_users": db.execute("SELECT COUNT(*) as cnt FROM users WHERE role = 'student'").fetchone()["cnt"],
+        "pending_users": db.execute("SELECT COUNT(*) as cnt FROM users WHERE approved = 0 AND role = 'student'").fetchone()["cnt"],
+        "total_posts": db.execute("SELECT COUNT(*) as cnt FROM posts").fetchone()["cnt"],
+        "total_comments": db.execute("SELECT COUNT(*) as cnt FROM comments").fetchone()["cnt"],
         "unanswered_posts": unanswered,
     }
     recent_posts = db.execute("""
@@ -410,7 +424,7 @@ def approve_user(user_id):
     if not current_user.is_admin:
         return redirect(url_for("my_posts"))
     db = get_db()
-    db.execute("UPDATE users SET approved = 1 WHERE id = ?", (user_id,))
+    db.execute("UPDATE users SET approved = 1 WHERE id = %s", (user_id,))
     db.commit()
     db.close()
     flash("회원이 승인되었습니다.", "success")
@@ -423,7 +437,7 @@ def reject_user(user_id):
     if not current_user.is_admin:
         return redirect(url_for("my_posts"))
     db = get_db()
-    db.execute("DELETE FROM users WHERE id = ? AND approved = 0", (user_id,))
+    db.execute("DELETE FROM users WHERE id = %s AND approved = 0", (user_id,))
     db.commit()
     db.close()
     flash("회원 가입이 거절되었습니다.", "info")
@@ -439,19 +453,18 @@ def delete_user(user_id):
         flash("자신의 계정은 삭제할 수 없습니다.", "error")
         return redirect(url_for("admin_users"))
     db = get_db()
-    # 사용자의 게시글 파일 삭제
-    post_files = db.execute("""
+    pf_rows = db.execute("""
         SELECT pf.file_url FROM post_files pf
         JOIN posts p ON pf.post_id = p.id
-        WHERE p.user_id = ?
+        WHERE p.user_id = %s
     """, (user_id,)).fetchall()
-    for pf in post_files:
+    for pf in pf_rows:
         delete_file(pf["file_url"])
-    db.execute("DELETE FROM post_files WHERE post_id IN (SELECT id FROM posts WHERE user_id = ?)", (user_id,))
-    db.execute("DELETE FROM comments WHERE user_id = ?", (user_id,))
-    db.execute("DELETE FROM comments WHERE post_id IN (SELECT id FROM posts WHERE user_id = ?)", (user_id,))
-    db.execute("DELETE FROM posts WHERE user_id = ?", (user_id,))
-    db.execute("DELETE FROM users WHERE id = ?", (user_id,))
+    db.execute("DELETE FROM post_files WHERE post_id IN (SELECT id FROM posts WHERE user_id = %s)", (user_id,))
+    db.execute("DELETE FROM comments WHERE user_id = %s", (user_id,))
+    db.execute("DELETE FROM comments WHERE post_id IN (SELECT id FROM posts WHERE user_id = %s)", (user_id,))
+    db.execute("DELETE FROM posts WHERE user_id = %s", (user_id,))
+    db.execute("DELETE FROM users WHERE id = %s", (user_id,))
     db.commit()
     db.close()
     flash("회원이 삭제되었습니다.", "success")
@@ -469,33 +482,31 @@ def admin_statistics():
     month = request.args.get("month", datetime.now().month, type=int)
     month_str = f"{year}-{month:02d}"
 
-    # 월별 수강생별 게시글 수
     monthly_stats = db.execute("""
         SELECT u.id, u.name, u.username,
                COUNT(DISTINCT p.id) as post_count,
                (SELECT COUNT(*) FROM post_files pf JOIN posts p2 ON pf.post_id = p2.id
                 WHERE p2.user_id = u.id AND pf.file_type = 'recording'
-                AND strftime('%Y-%m', p2.created_at) = ?) as recording_count,
+                AND to_char(p2.created_at, 'YYYY-MM') = %s) as recording_count,
                (SELECT COUNT(*) FROM post_files pf JOIN posts p2 ON pf.post_id = p2.id
                 WHERE p2.user_id = u.id AND pf.file_type = 'document'
-                AND strftime('%Y-%m', p2.created_at) = ?) as document_count,
+                AND to_char(p2.created_at, 'YYYY-MM') = %s) as document_count,
                (SELECT COUNT(*) FROM comments c WHERE c.user_id = u.id
-                AND strftime('%Y-%m', c.created_at) = ?) as feedback_count,
+                AND to_char(c.created_at, 'YYYY-MM') = %s) as feedback_count,
                (SELECT COUNT(*) FROM posts p3 WHERE p3.user_id = u.id
-                AND strftime('%Y-%m', p3.created_at) = ?
+                AND to_char(p3.created_at, 'YYYY-MM') = %s
                 AND EXISTS (SELECT 1 FROM comments c2 JOIN users u2 ON c2.user_id = u2.id
                             WHERE c2.post_id = p3.id AND u2.role = 'admin')) as replied_count
         FROM users u
         LEFT JOIN posts p ON u.id = p.user_id
-            AND strftime('%Y-%m', p.created_at) = ?
+            AND to_char(p.created_at, 'YYYY-MM') = %s
         WHERE u.role = 'student' AND u.approved = 1
-        GROUP BY u.id
+        GROUP BY u.id, u.name, u.username
         ORDER BY post_count DESC
     """, (month_str, month_str, month_str, month_str, month_str)).fetchall()
 
-    # 전체 월별 추이
     monthly_trend = db.execute("""
-        SELECT strftime('%Y-%m', created_at) as month, COUNT(*) as count
+        SELECT to_char(created_at, 'YYYY-MM') as month, COUNT(*) as count
         FROM posts
         GROUP BY month
         ORDER BY month DESC

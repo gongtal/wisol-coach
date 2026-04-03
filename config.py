@@ -6,7 +6,7 @@ load_dotenv()
 
 class Config:
     SECRET_KEY = os.getenv("SECRET_KEY", "wisol-coach-secret-key-change-me")
-    DATABASE = os.getenv("DATABASE", "wisol_coach.db")
+    DATABASE_URL = os.getenv("DATABASE_URL", "")
 
     # 파일 저장 방식: "local" 또는 "s3"
     STORAGE_TYPE = os.getenv("STORAGE_TYPE", "local")

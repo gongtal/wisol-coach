@@ -24,7 +24,7 @@
                 <div class="post-meta">
                     <i class="bi bi-person me-1"></i>{{ post.author_name }}
                     <span class="mx-1">&middot;</span>
-                    {{ post.created_at[:10] }}
+                    {{ post.created_at|d }}
                     {% if post.comment_count > 0 %}
                     <span class="mx-1">&middot;</span>
                     <i class="bi bi-chat me-1"></i>{{ post.comment_count }}

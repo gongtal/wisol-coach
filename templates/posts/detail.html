@@ -12,7 +12,7 @@
                         <div class="post-meta">
                             <i class="bi bi-person me-1"></i>{{ post.author_name }}
                             <span class="mx-1">&middot;</span>
-                            {{ post.created_at[:16] }}
+                            {{ post.created_at|dt }}
                         </div>
                     </div>
                     {% if current_user.is_admin or post.user_id == current_user.id %}
@@ -90,7 +90,7 @@
                             <span class="badge ms-1" style="background: var(--purple-100); color: var(--purple-700); font-size: 0.65rem;">관리자</span>
                             {% endif %}
                         </div>
-                        <small style="color: var(--gray-400);">{{ comment.created_at[:16] }}</small>
+                        <small style="color: var(--gray-400);">{{ comment.created_at|dt }}</small>
                     </div>
                     <div style="white-space: pre-wrap; font-size: 0.92rem; color: var(--gray-700);">{{ comment.content }}</div>
                 </div>

@@ -57,7 +57,7 @@
                         <td><strong>{{ user.name }}</strong></td>
                         <td style="color: var(--gray-500);">{{ user.username }}</td>
                         <td style="color: var(--gray-500);">{{ user.email or '-' }}</td>
-                        <td>{{ user.created_at[:10] }}</td>
+                        <td>{{ user.created_at|d }}</td>
                         <td>
                             <form method="POST" action="{{ url_for('approve_user', user_id=user.id) }}" class="d-inline">
                                 <button class="btn btn-sm btn-primary"><i class="bi bi-check2"></i> 승인</button>
@@ -107,7 +107,7 @@
                             <span class="badge-status badge-pending">미답변</span>
                             {% endif %}
                         </td>
-                        <td style="color: var(--gray-400); font-size: 0.85rem;">{{ post.created_at[:10] }}</td>
+                        <td style="color: var(--gray-400); font-size: 0.85rem;">{{ post.created_at|d }}</td>
                     </tr>
                     {% endfor %}
                 </tbody>
